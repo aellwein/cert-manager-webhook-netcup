@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM golang:1.27.3 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5 AS build
 WORKDIR /workspace
 COPY go.mod go.sum .
 RUN go mod download
