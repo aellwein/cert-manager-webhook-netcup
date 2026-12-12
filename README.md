@@ -6,14 +6,6 @@
 cert-manager-webhook-netcup
 ===========================
 
-> ‼️ **Important Note:**
->
-> beginning with the version `1.0.45`, all releases are available only via OCI registry:
->
-> **[oci://ghcr.io/aellwein/cert-manager-webhook-netcup](https://github.com/aellwein/cert-manager-webhook-netcup/pkgs/container/cert-manager-webhook-netcup%2Fcert-manager-webhook-netcup)**
->
->
-
 [cert-manager](https://cert-manager.io) webhook implementation for use
 with [Netcup](https://www.netcup.eu) provider for solving [ACME DNS-01
 challenges](https://cert-manager.io/docs/configuration/acme/dns01/).
