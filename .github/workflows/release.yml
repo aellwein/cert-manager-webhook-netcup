@@ -73,5 +73,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.get_release_tag.outputs.tag_name }}
         run: |
-          gh release view "${TAG}" > /dev/null 2>&1 || gh release create "${TAG}" --verify-tag --generate-notes
+          gh release view "${TAG}" > /dev/null 2>&1 || gh release create "${TAG}" --verify-tag --draft
           gh release upload "${TAG}" dist/*.tgz dist/*.tgz.asc --clobber
