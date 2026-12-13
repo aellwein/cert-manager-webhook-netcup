@@ -1,6 +1,6 @@
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/cert-manager-webhook-netcup)](https://artifacthub.io/packages/helm/cert-manager-webhook-netcup/cert-manager-webhook-netcup)
 [![License](https://img.shields.io/github/license/aellwein/cert-manager-webhook-netcup)](https://github.com/aellwein/cert-manager-webhook-netcup/blob/main/LICENSE)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/aellwein/cert-manager-webhook-netcup/badge)](https://securityscorecards.dev/viewer/?uri=github.com/aellwein/cert-manager-webhook-netcup)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/aellwein/cert-manager-webhook-netcup/badge)](https://scorecard.dev/viewer/?uri=github.com/aellwein/cert-manager-webhook-netcup)
 [![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/aellwein/cert-manager-webhook-netcup)](https://github.com/aellwein/cert-manager-webhook-netcup/releases/latest)
 
 
