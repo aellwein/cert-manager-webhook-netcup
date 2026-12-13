@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
 
@@ -25,6 +24,9 @@ jobs:
 
   build_release:
     needs: get_release_tag
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/build_image_for_arch.yml
     secrets: inherit
     with:
