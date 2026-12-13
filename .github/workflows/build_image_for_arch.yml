@@ -21,6 +21,9 @@ on:
         type: string
         default: "0.0.0-dev"
 
+permissions:
+  contents: read
+
 env:
   KO_DOCKER_REPO: ghcr.io/aellwein
 

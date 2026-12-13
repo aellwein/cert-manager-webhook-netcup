@@ -4,10 +4,12 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   build_image:
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/build_image_for_arch.yml
     secrets: inherit
     with:
