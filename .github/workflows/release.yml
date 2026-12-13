@@ -35,3 +35,43 @@ jobs:
       image_tag: ${{ needs.get_release_tag.outputs.tag_name }}
       chart_version: ${{ needs.get_release_tag.outputs.tag_name }}
       deploy_oci_chart: true
+
+  attach_signed_chart:
+    needs: [get_release_tag, build_release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.get_release_tag.outputs.tag_name }}
+          persist-credentials: false
+
+      - name: Import GPG key
+        id: gpg
+        uses: crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.GPG_PASSPHRASE }}
+
+      - name: Package and sign chart
+        env:
+          TAG: ${{ needs.get_release_tag.outputs.tag_name }}
+          GPG_KEY: ${{ steps.gpg.outputs.name }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          yq -e -i ".appVersion = \"${TAG}\" | .version = \"${TAG}\"" charts/cert-manager-webhook-netcup/Chart.yaml
+          helm package charts/cert-manager-webhook-netcup --destination dist
+          printf '%s' "${GPG_PASSPHRASE}" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --local-user "${GPG_KEY}" --armor --detach-sign \
+            --output "dist/cert-manager-webhook-netcup-${TAG}.tgz.asc" \
+            "dist/cert-manager-webhook-netcup-${TAG}.tgz"
+
+      - name: Attach signed chart to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.get_release_tag.outputs.tag_name }}
+        run: |
+          gh release view "${TAG}" > /dev/null 2>&1 || gh release create "${TAG}" --verify-tag --generate-notes
+          gh release upload "${TAG}" dist/*.tgz dist/*.tgz.asc --clobber
