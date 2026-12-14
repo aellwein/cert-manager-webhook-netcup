@@ -47,6 +47,8 @@ type netcupClientConfig struct {
 	useRestApi bool
 	// restEndpoint overrides the REST API base URL. Only set in tests.
 	restEndpoint string
+	// legacyEndpoint overrides the legacy CCP API URL. Only set in tests.
+	legacyEndpoint string
 }
 
 // apiName names the netcup API this configuration selected, for log messages.
@@ -119,6 +121,8 @@ type netcupDNSProviderSolver struct {
 	client kubernetes.Interface
 	// restEndpoint overrides the REST API base URL. Only set in tests.
 	restEndpoint string
+	// legacyEndpoint overrides the legacy CCP API URL. Only set in tests.
+	legacyEndpoint string
 }
 
 type netcupDNSProviderConfig struct {
@@ -188,6 +192,7 @@ func (n *netcupDNSProviderSolver) getConfig(ch *v1alpha1.ChallengeRequest) (*net
 		return nil, fmt.Errorf("secret '%s/%s': %v", secretNs, cfg.SecretRef, err)
 	}
 	netcupCfg.restEndpoint = n.restEndpoint
+	netcupCfg.legacyEndpoint = n.legacyEndpoint
 	return netcupCfg, nil
 }
 
@@ -260,7 +265,8 @@ func addOrDeleteChallengeRecord(cfg *netcupClientConfig, resolvedFqdn string, ke
 }
 
 func addOrDeleteTxtRecord(cfg *netcupClientConfig, resolvedFqdn string, key string, delete bool) error {
-	netcupClient := netcup.NewNetcupDnsClient(cfg.customerNumber, cfg.apiKey, cfg.apiPassword)
+	netcupClient := netcup.NewNetcupDnsClientWithOptions(cfg.customerNumber, cfg.apiKey, cfg.apiPassword,
+		&netcup.NetcupDnsClientOptions{ApiEndpoint: cfg.legacyEndpoint})
 	sess, err := netcupClient.Login()
 	if err != nil {
 		return fmt.Errorf("unable to login to netcup API: %v", err)
