@@ -2,5 +2,25 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "packageRules": [
+    {
+      "description": "The go directive in go.mod and the Go build image have to be on the same version",
+      "matchPackageNames": [
+        "go",
+        "golang"
+      ],
+      "groupName": "golang"
+    },
+    {
+      "description": "The image of this chart is set by the release process (hash), the tag is only a placeholder",
+      "matchManagers": [
+        "helm-values"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/aellwein/cert-manager-webhook-netcup"
+      ],
+      "enabled": false
+    }
   ]
 }
