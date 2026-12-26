@@ -5,6 +5,111 @@
   ],
   "packageRules": [
     {
+      "description": "Indirect Go dependencies are compiled into the binary too",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "indirect"
+      ],
+      "enabled": true
+    },
+    {
+      "description": "One pull request a week for the Go modules, so that they are tidied together",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDatasources": [
+        "go"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "go modules",
+      "schedule": [
+        "before 6am on monday"
+      ]
+    },
+    {
+      "description": "Untagged modules change often: collect them once a month",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDatasources": [
+        "go"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "groupName": "go pseudo-versions",
+      "schedule": [
+        "before 6am on the first day of the month"
+      ]
+    },
+    {
+      "description": "cert-manager decides which Kubernetes minor version fits: update them together",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDatasources": [
+        "go"
+      ],
+      "matchPackageNames": [
+        "github.com/cert-manager/cert-manager",
+        "k8s.io/**",
+        "sigs.k8s.io/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "cert-manager and kubernetes"
+    },
+    {
+      "description": "Indirect Kubernetes modules take new minor versions from cert-manager and the direct modules",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "indirect"
+      ],
+      "matchPackageNames": [
+        "k8s.io/**",
+        "sigs.k8s.io/**"
+      ],
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "A new major version is a new module path, which only the module that imports it can take up",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "indirect"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Raise the go directive too, which CI takes its Go version from",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepNames": [
+        "go"
+      ],
+      "matchDepTypes": [
+        "golang"
+      ],
+      "rangeStrategy": "bump"
+    },
+    {
       "description": "The go directive in go.mod and the Go build image have to be on the same version",
       "matchPackageNames": [
         "go",
@@ -21,6 +126,37 @@
         "ghcr.io/aellwein/cert-manager-webhook-netcup"
       ],
       "enabled": false
+    }
+  ],
+  "postUpdateOptions": [
+    "gomodTidy",
+    "gomodUpdateImportPaths"
+  ],
+  "osvVulnerabilityAlerts": true,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The base image that ko builds with, pinned in the workflow",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/build_image_for_arch\\.yml$/"
+      ],
+      "matchStrings": [
+        "KO_DEFAULTBASEIMAGE=(?<depName>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "currentValueTemplate": "latest",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The version of govulncheck that the weekly check runs",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/govulncheck\\.yml$/"
+      ],
+      "matchStrings": [
+        "golang\\.org/x/vuln/cmd/govulncheck@(?<currentValue>v[0-9.]+)"
+      ],
+      "depNameTemplate": "golang.org/x/vuln",
+      "datasourceTemplate": "go"
     }
   ]
 }
