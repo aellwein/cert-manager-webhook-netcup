@@ -68,10 +68,25 @@ jobs:
             --output "dist/cert-manager-webhook-netcup-${TAG}.tgz.asc" \
             "dist/cert-manager-webhook-netcup-${TAG}.tgz"
 
+      - name: Read the release notes from the changelog
+        env:
+          TAG: ${{ needs.get_release_tag.outputs.tag_name }}
+        run: |
+          awk -v v="$TAG" '
+            $1 == "##" && $2 == v { found = 1; next }
+            found && $1 == "##" { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::the changelog entry for ${TAG} is empty"
+            exit 1
+          fi
+
       - name: Attach signed chart to GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.get_release_tag.outputs.tag_name }}
         run: |
-          gh release view "${TAG}" > /dev/null 2>&1 || gh release create "${TAG}" --verify-tag --draft
+          gh release view "${TAG}" > /dev/null 2>&1 ||
+            gh release create "${TAG}" --verify-tag --draft --title "${TAG}" --notes-file notes.md
           gh release upload "${TAG}" dist/*.tgz dist/*.tgz.asc --clobber
