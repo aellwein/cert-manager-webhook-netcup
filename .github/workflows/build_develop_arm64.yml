@@ -1,4 +1,4 @@
-name: Build Image (branch:develop - linux/arm64)
+name: Build Image (test - linux/arm64)
 on:
   workflow_dispatch:
 
