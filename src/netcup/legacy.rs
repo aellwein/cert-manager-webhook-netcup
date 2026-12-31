@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::{
-    NetcupError, read_body,
+    NetcupError, excerpt, read_body,
     wire::{self, Record},
 };
 
@@ -27,6 +27,7 @@ struct LoginParams<'a> {
     customernumber: i64,
     apikey: &'a str,
     apipassword: &'a str,
+    clientrequestid: &'a str,
 }
 
 /// The parameters of the calls after the login.
@@ -35,6 +36,7 @@ struct SessionParams<'a> {
     customernumber: i64,
     apikey: &'a str,
     apisessionid: &'a str,
+    clientrequestid: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     domainname: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -52,6 +54,8 @@ pub struct Account<'a> {
     pub customer: i64,
     pub key: &'a str,
     pub password: &'a str,
+    /// Sent with every call for netcup's logs. It may be empty.
+    pub request_id: &'a str,
 }
 
 /// A login, which [`Session::logout`] ends.
@@ -68,6 +72,7 @@ async fn call(
     endpoint: &Url,
     action: &'static str,
     param: impl Serialize,
+    secrets: &[&str],
 ) -> Result<Value, NetcupError> {
     let response = http
         .post(endpoint.clone())
@@ -76,11 +81,15 @@ async fn call(
         .await?;
     let status = response.status();
     if status.is_client_error() || status.is_server_error() {
-        return Err(NetcupError::Http(status.as_u16()));
+        return Err(NetcupError::Http {
+            status: status.as_u16(),
+            body: excerpt(&read_body(response).await?, secrets),
+        });
     }
     let body = read_body(response).await?;
     let reply = wire::legacy_reply(&body).map_err(|source| NetcupError::Decode {
         status: status.as_u16(),
+        body: excerpt(&body, secrets),
         source,
     })?;
     if reply.status == "error" {
@@ -98,6 +107,7 @@ async fn call(
 fn undecodable(source: serde_json::Error) -> NetcupError {
     NetcupError::Decode {
         status: 200,
+        body: String::new(),
         source,
     }
 }
@@ -113,8 +123,10 @@ impl<'a> Session<'a> {
             customernumber: account.customer,
             apikey: account.key,
             apipassword: account.password,
+            clientrequestid: account.request_id,
         };
-        let data = call(http, endpoint, "login", param).await?;
+        let secrets = [account.key, account.password];
+        let data = call(http, endpoint, "login", param, &secrets).await?;
         Ok(Self {
             http,
             endpoint,
@@ -123,11 +135,17 @@ impl<'a> Session<'a> {
         })
     }
 
+    /// What must not show up in an error message.
+    fn secrets(&self) -> [&str; 3] {
+        [self.account.key, self.account.password, &self.id]
+    }
+
     fn params<'b>(&'b self, domain: Option<&'b str>) -> SessionParams<'b> {
         SessionParams {
             customernumber: self.account.customer,
             apikey: self.account.key,
             apisessionid: &self.id,
+            clientrequestid: self.account.request_id,
             domainname: domain,
             dnsrecordset: None,
         }
@@ -136,7 +154,8 @@ impl<'a> Session<'a> {
     /// All records of a domain.
     pub async fn records(&self, domain: &str) -> Result<Vec<Record>, NetcupError> {
         let param = self.params(Some(domain));
-        match call(self.http, self.endpoint, "infoDnsRecords", param).await {
+        let secrets = self.secrets();
+        match call(self.http, self.endpoint, "infoDnsRecords", param, &secrets).await {
             Ok(data) => wire::records(data).map_err(undecodable),
             Err(NetcupError::Legacy {
                 code: NO_RECORDS, ..
@@ -153,13 +172,23 @@ impl<'a> Session<'a> {
             }),
             ..self.params(Some(domain))
         };
-        call(self.http, self.endpoint, "updateDnsRecords", param).await?;
+        let secrets = self.secrets();
+        call(
+            self.http,
+            self.endpoint,
+            "updateDnsRecords",
+            param,
+            &secrets,
+        )
+        .await?;
         Ok(())
     }
 
     /// Ends the session.
     pub async fn logout(self) -> Result<(), NetcupError> {
-        call(self.http, self.endpoint, "logout", self.params(None)).await?;
+        let secrets = self.secrets();
+        let param = self.params(None);
+        call(self.http, self.endpoint, "logout", param, &secrets).await?;
         Ok(())
     }
 }
