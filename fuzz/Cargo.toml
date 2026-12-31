@@ -1,0 +1,31 @@
+[package]
+name = "cert-manager-webhook-netcup-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+
+# A workspace of its own, so that the one of the webhook does not build it.
+[workspace]
+
+[[bin]]
+name = "rest_response"
+path = "fuzz_targets/rest_response.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "legacy_response"
+path = "fuzz_targets/legacy_response.rs"
+test = false
+doc = false
+bench = false
