@@ -63,8 +63,9 @@ async fn apply_in(
         return Ok(());
     }
     session
-        .update(domain, &changes)
+        .update_records(domain, &changes)
         .await
+        .map(drop)
         .map_err(during(format!(
             "failed to change the TXT record of '{host}' in '{domain}'"
         )))

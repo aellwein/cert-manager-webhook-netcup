@@ -7,6 +7,8 @@ pub mod wire;
 use std::time::Duration;
 
 use reqwest::Response;
+#[cfg(test)]
+use rustls::crypto::aws_lc_rs;
 use thiserror::Error;
 
 use self::wire::Message;
@@ -127,6 +129,13 @@ async fn read_body(mut response: Response) -> Result<Vec<u8>, reqwest::Error> {
     }
     body.truncate(BODY_LIMIT);
     Ok(body)
+}
+
+#[cfg(test)]
+fn test_client() -> reqwest::Client {
+    // `reqwest` leaves the choice to the application, which the tests stand in for.
+    let _ = aws_lc_rs::default_provider().install_default();
+    http_client().unwrap()
 }
 
 #[cfg(test)]

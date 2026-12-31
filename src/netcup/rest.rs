@@ -1,16 +1,42 @@
-//! The ACME endpoints of the netcup REST API, and the lookup of domains they need.
+//! The netcup REST API, as `https://api.netcup.com/v1/openapi.json` describes it.
+
+mod dns;
+#[cfg(test)]
+mod tests;
 
 use reqwest::{Method, Url, header};
 use serde::Serialize;
-use serde_json::Value;
+use serde::de::DeserializeOwned;
 
 use super::{
     NetcupError, excerpt, read_body,
-    wire::{self, Domain},
+    wire::{self, AcmeChallenge, Domain, Envelope},
 };
+
+pub use self::dns::{Direction, DomainListOptions, ListOptions, Page};
 
 /// The base URL of the REST API.
 pub const ENDPOINT: &str = "https://api.netcup.com/v1";
+
+/// The label that netcup puts in front of the scope of a challenge, so a challenge name has it.
+pub const CHALLENGE_PREFIX: &str = "_acme-challenge.";
+
+/// The scope of a challenge record: its name relative to the domain without
+/// [`CHALLENGE_PREFIX`], or `@` for the domain itself. `None` if `fqdn` lacks the prefix or does
+/// not lie in `zone`. A trailing dot on either is ignored.
+pub fn acme_scope<'a>(fqdn: &'a str, zone: &str) -> Option<&'a str> {
+    let name = fqdn
+        .strip_suffix('.')
+        .unwrap_or(fqdn)
+        .strip_prefix(CHALLENGE_PREFIX)?;
+    let zone = zone.strip_suffix('.').unwrap_or(zone);
+    if name == zone {
+        return Some("@");
+    }
+    name.strip_suffix(zone)
+        .and_then(|rest| rest.strip_suffix('.'))
+        .filter(|scope| !scope.is_empty())
+}
 
 #[derive(Serialize)]
 struct NewChallenge<'a> {
@@ -61,29 +87,43 @@ impl<'a> Rest<'a> {
         Err(NetcupError::NoDomain(name.to_owned()))
     }
 
-    /// The domains of the account with exactly this name.
-    async fn domains(&self, fqdn: &str) -> Result<Vec<Domain>, NetcupError> {
+    /// The domains of the account with exactly this name. One that the account does not have is
+    /// an error for which [`NetcupError::is_not_found`] holds.
+    pub async fn domains(&self, fqdn: &str) -> Result<Vec<Domain>, NetcupError> {
         let mut url = self.url(&["domain"])?;
         url.query_pairs_mut().append_pair("fqdn", fqdn);
-        let (status, result) = self.send(Method::GET, url, None::<&()>).await?;
-        wire::domains(result).map_err(|source| NetcupError::Decode {
-            status,
-            body: String::new(),
-            source,
-        })
+        self.fetch_list(Method::GET, url, None::<&()>).await
     }
 
-    /// Adds a challenge record. netcup takes one that is there already.
+    /// The challenge records of a domain.
+    pub async fn challenges(&self, domain: i64) -> Result<Vec<AcmeChallenge>, NetcupError> {
+        let url = self.url(&["domain", &domain.to_string(), "acme", "challenge"])?;
+        self.fetch_list(Method::GET, url, None::<&()>).await
+    }
+
+    /// The challenge record with this scope and value. One that is not there is an error for
+    /// which [`NetcupError::is_not_found`] holds.
+    pub async fn challenge(
+        &self,
+        domain: i64,
+        scope: &str,
+        value: &str,
+    ) -> Result<Vec<AcmeChallenge>, NetcupError> {
+        let url = self.challenge_url(domain, scope, value)?;
+        self.fetch_list(Method::GET, url, None::<&()>).await
+    }
+
+    /// Adds a challenge record. netcup takes one that is there already. The value must be the
+    /// digest of an ACME key authorization.
     pub async fn add_challenge(
         &self,
         domain: i64,
         scope: &str,
         value: &str,
-    ) -> Result<(), NetcupError> {
+    ) -> Result<Vec<AcmeChallenge>, NetcupError> {
         let url = self.url(&["domain", &domain.to_string(), "acme", "challenge"])?;
         let challenge = NewChallenge { scope, value };
-        self.send(Method::POST, url, Some(&challenge)).await?;
-        Ok(())
+        self.fetch_list(Method::POST, url, Some(&challenge)).await
     }
 
     /// Removes the challenge record with this value. One that is not there is not an error.
@@ -93,12 +133,28 @@ impl<'a> Rest<'a> {
         scope: &str,
         value: &str,
     ) -> Result<(), NetcupError> {
-        let domain = domain.to_string();
-        let url = self.url(&["domain", &domain, "acme", "challenge", scope, value])?;
+        let url = self.challenge_url(domain, scope, value)?;
         match self.send(Method::DELETE, url, None::<&()>).await {
             Err(error) if error.is_not_found() => Ok(()),
             sent => sent.map(|_| ()),
         }
+    }
+
+    /// The URL of one challenge record.
+    fn challenge_url(&self, domain: i64, scope: &str, value: &str) -> Result<Url, NetcupError> {
+        let domain = domain.to_string();
+        self.url(&["domain", &domain, "acme", "challenge", scope, value])
+    }
+
+    /// A call whose result is a list.
+    async fn fetch_list<T: DeserializeOwned>(
+        &self,
+        method: Method,
+        url: Url,
+        payload: Option<&impl Serialize>,
+    ) -> Result<Vec<T>, NetcupError> {
+        let (status, envelope) = self.send(method, url, payload).await?;
+        wire::list(envelope.result).map_err(undecodable(status))
     }
 
     /// The endpoint followed by `segments`, each escaped.
@@ -111,13 +167,13 @@ impl<'a> Rest<'a> {
         Ok(url)
     }
 
-    /// The status and the result of a call. An answer without a body has no result.
-    async fn send(
+    /// Makes a call and returns the status, the body and whether the status is an error.
+    async fn exchange(
         &self,
         method: Method,
         url: Url,
         payload: Option<&impl Serialize>,
-    ) -> Result<(u16, Value), NetcupError> {
+    ) -> Result<(u16, bool, Vec<u8>), NetcupError> {
         let mut request = self
             .http
             .request(method, url)
@@ -128,29 +184,48 @@ impl<'a> Rest<'a> {
         }
         let response = request.send().await?;
         let status = response.status();
-        let body = read_body(response).await?;
-        let status_code = status.as_u16();
+        let failed = status.is_client_error() || status.is_server_error();
+        Ok((status.as_u16(), failed, read_body(response).await?))
+    }
+
+    /// The status and the envelope of a call. An answer without a body has an empty one.
+    async fn send(
+        &self,
+        method: Method,
+        url: Url,
+        payload: Option<&impl Serialize>,
+    ) -> Result<(u16, Envelope), NetcupError> {
+        let (status, failed, body) = self.exchange(method, url, payload).await?;
         if body.trim_ascii().is_empty() {
-            return if status.is_client_error() || status.is_server_error() {
+            return if failed {
                 Err(NetcupError::Refused {
-                    status: status_code,
+                    status,
                     errors: Vec::new(),
                 })
             } else {
-                Ok((status_code, Value::Null))
+                Ok((status, Envelope::default()))
             };
         }
         let envelope = wire::envelope(&body).map_err(|source| NetcupError::Decode {
-            status: status_code,
+            status,
             body: excerpt(&body, &[self.key]),
             source,
         })?;
         if !envelope.success {
             return Err(NetcupError::Refused {
-                status: status_code,
+                status,
                 errors: envelope.errors.unwrap_or_default(),
             });
         }
-        Ok((status_code, envelope.result))
+        Ok((status, envelope))
+    }
+}
+
+/// The error for a result that is not what the call should give.
+fn undecodable(status: u16) -> impl FnOnce(serde_json::Error) -> NetcupError {
+    move |source| NetcupError::Decode {
+        status,
+        body: String::new(),
+        source,
     }
 }

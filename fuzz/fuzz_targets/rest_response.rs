@@ -10,6 +10,10 @@ use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|body: &[u8]| {
     if let Ok(envelope) = wire::envelope(body) {
-        let _ = wire::domains(envelope.result);
+        let _ = wire::list::<wire::Domain>(envelope.result.clone());
+        let _ = wire::list::<wire::AcmeChallenge>(envelope.result.clone());
+        let _ = wire::list::<wire::Revision>(envelope.result.clone());
+        let _ = wire::list::<wire::DnsRecord>(envelope.result.clone());
+        let _ = wire::record_types(envelope.result);
     }
 });
