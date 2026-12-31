@@ -1,0 +1,135 @@
+name: build binaries
+
+# Tests and builds the webhook for each platform, and checks that its image starts. It needs no more
+# than read access, so that pull requests can run it. It builds the commit that the caller runs on.
+on:
+  workflow_call:
+    inputs:
+      platform:
+        description: "Comma separated list of platforms, such as linux/arm64, or all"
+        required: true
+        type: string
+      image_tag:
+        description: "The version that the binaries report"
+        required: true
+        type: string
+    outputs:
+      platforms:
+        description: "Comma separated list of the platforms that were built"
+        value: ${{ jobs.platforms.outputs.list }}
+
+permissions:
+  contents: read
+
+jobs:
+  platforms:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      list: ${{ steps.select.outputs.list }}
+    steps:
+      # riscv64 and s390x use glibc, from the older Ubuntu, whose glibc is not newer than the one of
+      # the image. On riscv64 the musl that Rust ships does not align the stack of a new thread to 16
+      # bytes, which crashes AWS-LC in some binaries. Rust ships no musl library for s390x.
+      - name: Select the platforms
+        id: select
+        env:
+          WANTED: ${{ inputs.platform }}
+        run: |
+          all='[
+            {"arch": "amd64", "platform": "linux/amd64", "target": "x86_64-unknown-linux-musl",
+             "runner": "ubuntu-26.04"},
+            {"arch": "arm64", "platform": "linux/arm64", "target": "aarch64-unknown-linux-musl",
+             "runner": "ubuntu-26.04-arm"},
+            {"arch": "armv7", "platform": "linux/arm/v7", "target": "armv7-unknown-linux-musleabihf",
+             "runner": "ubuntu-26.04", "cross": true},
+            {"arch": "ppc64le", "platform": "linux/ppc64le", "target": "powerpc64le-unknown-linux-musl",
+             "runner": "ubuntu-26.04", "cross": true},
+            {"arch": "riscv64", "platform": "linux/riscv64", "target": "riscv64gc-unknown-linux-gnu",
+             "runner": "ubuntu-24.04", "cross": true, "glibc": true},
+            {"arch": "s390x", "platform": "linux/s390x", "target": "s390x-unknown-linux-gnu",
+             "runner": "ubuntu-24.04", "cross": true, "glibc": true}
+          ]'
+          matrix=$(jq -c --arg wanted "$WANTED" \
+            'if $wanted == "all" then . else map(select(.platform | IN($wanted | split(",")[]))) end' <<<"$all")
+          count=$(jq -rn --arg wanted "$WANTED" '$wanted | split(",") | length')
+          if [ "$WANTED" != "all" ] && [ "$(jq length <<<"$matrix")" != "$count" ]; then
+            echo "unknown platform in: $WANTED" >&2
+            exit 1
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "list=$(jq -r 'map(.platform) | join(",")' <<<"$matrix")" >> "$GITHUB_OUTPUT"
+
+  binary:
+    name: binary (${{ matrix.arch }})
+    needs: platforms
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.platforms.outputs.matrix) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      # The cryptography is built from C, which needs a compiler for musl on these two.
+      CC_x86_64_unknown_linux_musl: musl-gcc
+      CC_aarch64_unknown_linux_musl: musl-gcc
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Install the musl compiler
+        if: ${{ !matrix.cross }}
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Install the cross toolchain
+        if: ${{ matrix.cross }}
+        # Takes under a minute. One that hangs should not hold the job for hours.
+        timeout-minutes: 5
+        uses: taiki-e/setup-cross-toolchain-action@be8cad6b026df20e8391bf21ae06f34a569cf34a # v1.46.1
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Test
+        run: cargo test --locked --target "$TARGET"
+
+      - name: Build
+        env:
+          VERSION: ${{ inputs.image_tag }}
+        run: |
+          COMMIT=$(git rev-parse --short HEAD) cargo build --locked --release --target "$TARGET"
+          mkdir -p "dist/${{ matrix.arch }}"
+          cp "target/$TARGET/release/cert-manager-webhook-netcup" "dist/${{ matrix.arch }}/webhook"
+
+      # The image of the musl builds has no C library.
+      - name: Check that the binary is static
+        if: ${{ !matrix.glibc }}
+        run: file "dist/${{ matrix.arch }}/webhook" | grep -E 'statically linked|static-pie linked'
+
+      - name: Check that the image builds and starts
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker build --file util/Dockerfile --platform "$PLATFORM" --tag webhook:check dist
+          # Without the name of its API group it says so and stops.
+          output=$(docker run --rm --platform "$PLATFORM" webhook:check 2>&1) && exit 1
+          echo "$output" | grep 'GROUP_NAME must be specified'
+
+      - name: Upload the binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: webhook-${{ matrix.arch }}
+          path: dist/
+          retention-days: 1
