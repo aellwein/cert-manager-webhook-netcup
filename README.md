@@ -38,9 +38,21 @@ challenges](https://cert-manager.io/docs/configuration/acme/dns01/) for domains 
 - [Configuration](docs/configuration.md): secret keys, Issuer fields, Helm chart values, domains on
   different netcup backends, CNAME delegation.
 - [Development](docs/development.md): build, test, and release.
+- [Release notes](CHANGELOG.md): what changed in each release.
 
 All documentation is in [docs](docs/README.md). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## Supported platforms
+
+Release images are published as multi-architecture images for:
+
+- linux/amd64
+- linux/arm64
+- linux/arm/v7
+- linux/s390x
+- linux/ppc64le
+- linux/riscv64
 
 ## Disclaimer
 

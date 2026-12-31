@@ -15,7 +15,7 @@ use tracing::info;
 use self::credentials::{Credentials, CredentialsError};
 use crate::netcup::{self, NetcupError, legacy::Account};
 
-/// The `config` of an issuer.
+/// The `config` of an issuer. A field that is empty counts as not set.
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct Config {
@@ -30,6 +30,7 @@ enum Change {
     Remove,
 }
 
+/// Why a challenge could not be presented or cleaned up.
 #[derive(Debug, Error)]
 pub enum SolveError {
     #[error("error decoding solver config")]
@@ -89,6 +90,7 @@ fn during(what: impl Into<String>) -> impl FnOnce(NetcupError) -> StepError {
     |source| StepError::Call { what, source }
 }
 
+/// Solves challenges with the API that the secret of the issuer selects.
 pub struct NetcupSolver {
     kube: Client,
     http: reqwest::Client,
@@ -97,6 +99,7 @@ pub struct NetcupSolver {
 }
 
 impl NetcupSolver {
+    /// `kube` reads the secrets of the issuers.
     pub fn new(kube: Client) -> Result<Self, BoxError> {
         Ok(Self {
             kube,
@@ -132,6 +135,7 @@ impl NetcupSolver {
         }
     }
 
+    /// Reads the credentials and makes the change with their API.
     async fn apply(&self, challenge: &Challenge, change: Change) -> Result<(), SolveError> {
         let credentials = self.credentials(challenge).await?;
         let applied = match &credentials {

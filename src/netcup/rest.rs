@@ -9,6 +9,7 @@ use super::{
     wire::{self, Domain},
 };
 
+/// The base URL of the REST API.
 pub const ENDPOINT: &str = "https://api.netcup.com/v1";
 
 #[derive(Serialize)]
@@ -25,6 +26,7 @@ pub struct Rest<'a> {
 }
 
 impl<'a> Rest<'a> {
+    /// `endpoint` is [`ENDPOINT`], except in tests.
     pub fn new(http: &'a reqwest::Client, endpoint: &'a Url, key: &'a str) -> Self {
         Self {
             http,
@@ -59,6 +61,7 @@ impl<'a> Rest<'a> {
         Err(NetcupError::NoDomain(name.to_owned()))
     }
 
+    /// The domains of the account with exactly this name.
     async fn domains(&self, fqdn: &str) -> Result<Vec<Domain>, NetcupError> {
         let mut url = self.url(&["domain"])?;
         url.query_pairs_mut().append_pair("fqdn", fqdn);

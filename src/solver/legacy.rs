@@ -47,6 +47,7 @@ fn changes(records: Vec<Record>, host: &str, value: &str, change: Change) -> Vec
     }
 }
 
+/// Makes the change within a session.
 async fn apply_in(
     session: &Session<'_>,
     host: &str,
@@ -69,6 +70,7 @@ async fn apply_in(
         )))
 }
 
+/// Logs in, makes the change and logs out again.
 pub(super) async fn apply(
     http: &reqwest::Client,
     endpoint: &Url,

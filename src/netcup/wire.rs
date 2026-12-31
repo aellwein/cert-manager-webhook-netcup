@@ -8,8 +8,10 @@ use serde_json::Value;
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Domain {
+    /// What the other endpoints call the domain by.
     pub id: i64,
     pub fqdn: String,
+    /// Whether the DNS of the domain can be changed through the REST API.
     #[serde(default)]
     pub is_dns_managed: bool,
 }
@@ -53,11 +55,14 @@ pub struct LegacyReply {
 pub struct Record {
     /// Empty for a record that is to be added.
     pub id: String,
+    /// Relative to the domain.
     pub hostname: String,
     #[serde(rename = "type")]
     pub kind: String,
     pub priority: String,
+    /// The value, for a TXT record.
     pub destination: String,
+    /// Set on a record that is to be deleted.
     #[serde(rename = "deleterecord")]
     pub delete: bool,
     pub state: String,
@@ -74,6 +79,7 @@ struct Login {
     apisessionid: String,
 }
 
+/// The envelope of an answer of the REST API.
 pub fn envelope(body: &[u8]) -> Result<Envelope, serde_json::Error> {
     serde_json::from_slice(body)
 }
@@ -83,6 +89,7 @@ pub fn domains(result: Value) -> Result<Vec<Domain>, serde_json::Error> {
     Ok(Option::<Vec<Domain>>::deserialize(result)?.unwrap_or_default())
 }
 
+/// The envelope of an answer of the legacy API.
 pub fn legacy_reply(body: &[u8]) -> Result<LegacyReply, serde_json::Error> {
     serde_json::from_slice(body)
 }

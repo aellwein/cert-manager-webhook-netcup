@@ -13,12 +13,14 @@ For security problems, do not open a public issue. Follow [SECURITY.md](SECURITY
 
 ## Requirements for a change
 
-- **Format and vet the code.** Run `gofmt -w .` and `go vet ./...`. CI runs `go vet` and fails on
-  vet findings.
-- **Keep the tests passing.** Run `go test ./...` before you push. The integration tests are skipped
-  unless `NETCUP_API_KEY` and `NETCUP_TEST_DOMAIN` are set, see [development](docs/development.md).
-- **Add tests for behavior changes.** A change to how the secret is read or how the API is selected
-  needs a unit test in `main_test.go`.
+- **Format and lint the code.** CI runs `cargo fmt --check` and Clippy, and fails on any finding.
+- **Keep the tests passing.** Run `cargo test` before you push. CI runs the same tests on every pull
+  request.
+- **Add tests for behavior changes.** A change to how the secret is read or how records are written needs a
+  test with the fake netcup APIs in `src/solver/tests/fake.rs`.
+- **Add cases for a decoder change.** A change to how netcup's answers are decoded goes into
+  `src/netcup/wire.rs`, extends its tests with bad input, and is run through the
+  [fuzz tests](docs/development.md#fuzz-tests).
 - **Keep the scope small.** One pull request should contain one logical change.
 - **Describe the change.** Write a short commit message that says what changed and why.
 - **Update the docs.** If a change affects the secret keys, the Issuer configuration, or the chart
