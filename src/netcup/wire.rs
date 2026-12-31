@@ -1,7 +1,7 @@
 //! Decodes what the APIs answer. It uses nothing else of the crate, so that the fuzz targets in
 //! `fuzz/` can include this file.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
 /// A domain of the account, as the REST API lists it.
@@ -24,12 +24,144 @@ pub struct Message {
     pub message: String,
 }
 
+/// An ACME challenge record of the REST API.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(default)]
+pub struct AcmeChallenge {
+    /// The name relative to the domain without the `_acme-challenge` prefix, or `@`.
+    pub scope: String,
+    pub fqdn: String,
+    pub value: String,
+    /// netcup's state of deployment. `deployed` does not mean that the nameservers answer it yet.
+    pub status: String,
+}
+
+/// A version of the zone of a domain. Records are read and changed within one, and committing it
+/// publishes the changes.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Revision {
+    pub identifier: String,
+    pub created_at: String,
+    pub modified_at: String,
+    pub state: String,
+    /// The serial of the zone, if the revision has one.
+    pub serial: Option<i64>,
+}
+
+/// A DNS record within a revision.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(default)]
+pub struct DnsRecord {
+    pub identifier: String,
+    /// Relative to the domain, or `@`.
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub rdata: String,
+    /// `None` if the record has none of its own.
+    pub ttl: Option<i64>,
+    /// Whether the record cannot be changed.
+    pub immutable: bool,
+}
+
+/// The types of records that can be written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum RecordType {
+    A,
+    Aaaa,
+    Caa,
+    Cname,
+    Ds,
+    Mx,
+    Ns,
+    Openpgpkey,
+    Srv,
+    Smimea,
+    Sshfp,
+    Tlsa,
+    Txt,
+}
+
+/// A record to be created or deleted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RecordInput {
+    /// Relative to the domain: `@` for the domain itself, `*` as a wildcard label.
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: RecordType,
+    /// In zone file format, such as `10 mail.example.com.` for an MX record.
+    pub rdata: String,
+    pub ttl: u32,
+}
+
+/// Deletions and creations of records that are applied in one call.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeSet {
+    /// Publishes the changes without a separate commit.
+    pub auto_commit: bool,
+    /// Passed on to netcup, whose specification does not say what it does.
+    pub strict: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub create: Vec<RecordInput>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub delete: Vec<RecordInput>,
+}
+
+/// How a listing is sorted and cut into pages.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(default)]
+pub struct Meta {
+    pub sort: Option<Sort>,
+    pub pagination: Option<Pagination>,
+}
+
+/// The order of a listing.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(default)]
+pub struct Sort {
+    pub field: String,
+    /// `asc` or `desc`.
+    pub direction: String,
+}
+
+/// Where a page is within a listing. What netcup leaves out, such as the next page of the last
+/// one, is zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Pagination {
+    pub page: u32,
+    pub per_page: u32,
+    pub total_entries: u32,
+    pub previous_page: u32,
+    pub next_page: u32,
+    pub last_page: u32,
+}
+
+/// The data of a DNS zone, as the legacy API has it. The times are numbers written as text.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DnsZone {
+    pub name: String,
+    pub ttl: String,
+    pub serial: String,
+    pub refresh: String,
+    pub retry: String,
+    pub expire: String,
+    #[serde(rename = "dnssecstatus")]
+    pub dnssec: bool,
+}
+
 /// What the REST API wraps its answers in.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Envelope {
     pub success: bool,
     pub errors: Option<Vec<Message>>,
+    /// Only listings have it.
+    pub meta: Option<Meta>,
     pub result: Value,
 }
 
@@ -104,9 +236,19 @@ pub fn envelope(body: &[u8]) -> Result<Envelope, serde_json::Error> {
     Envelope::deserialize(without_nulls(serde_json::from_slice(body)?))
 }
 
-/// The domains in the result of an envelope. There are none if it has no result.
-pub fn domains(result: Value) -> Result<Vec<Domain>, serde_json::Error> {
-    Ok(Option::<Vec<Domain>>::deserialize(result)?.unwrap_or_default())
+/// A list in the result of an envelope, which is empty if there is no result.
+pub fn list<T: DeserializeOwned>(result: Value) -> Result<Vec<T>, serde_json::Error> {
+    Ok(Option::<Vec<T>>::deserialize(result)?.unwrap_or_default())
+}
+
+/// The supported record types in the result of an envelope.
+pub fn record_types(result: Value) -> Result<Vec<String>, serde_json::Error> {
+    #[derive(Deserialize)]
+    struct RecordTypes {
+        #[serde(default, rename = "type")]
+        kinds: Vec<String>,
+    }
+    RecordTypes::deserialize(result).map(|types| types.kinds)
 }
 
 /// The envelope of an answer of the legacy API.
@@ -117,6 +259,11 @@ pub fn legacy_reply(body: &[u8]) -> Result<LegacyReply, serde_json::Error> {
 /// The session in the answer to a login.
 pub fn session(data: Value) -> Result<String, serde_json::Error> {
     Login::deserialize(data).map(|login| login.apisessionid)
+}
+
+/// The zone in the data of a reply.
+pub fn zone(data: Value) -> Result<DnsZone, serde_json::Error> {
+    DnsZone::deserialize(data)
 }
 
 /// The records in the data of a reply.
@@ -137,14 +284,14 @@ mod tests {
         )
         .unwrap();
         assert!(found.success);
-        assert_eq!(domains(found.result).unwrap()[0].fqdn, "example.com");
+        assert_eq!(list::<Domain>(found.result).unwrap()[0].fqdn, "example.com");
 
         let refused =
             envelope(br#"{"success":false,"errors":[{"code":"c","message":"m"}],"result":null}"#)
                 .unwrap();
         assert!(!refused.success);
         assert_eq!(refused.errors.unwrap()[0].code, "c");
-        assert!(domains(refused.result).unwrap().is_empty());
+        assert!(list::<Domain>(refused.result).unwrap().is_empty());
     }
 
     #[test]
@@ -164,12 +311,23 @@ mod tests {
     }
 
     #[test]
+    fn reads_revisions_records_and_zones() {
+        let revisions = list::<Revision>(json!([{ "identifier": "r", "serial": 7 }])).unwrap();
+        assert_eq!(revisions[0].serial, Some(7));
+        let records = list::<DnsRecord>(json!([{ "type": "MX", "ttl": 60 }])).unwrap();
+        assert_eq!((records[0].kind.as_str(), records[0].ttl), ("MX", Some(60)));
+        assert_eq!(record_types(json!({ "type": ["A"] })).unwrap(), ["A"]);
+        let zone = zone(json!({ "name": "a.b", "dnssecstatus": true })).unwrap();
+        assert!(zone.dnssec);
+    }
+
+    #[test]
     fn takes_null_for_absent() {
         let found = envelope(
             br#"{"success":true,"errors":null,"result":[{"id":1,"fqdn":"a.b","isDnsManaged":null}]}"#,
         )
         .unwrap();
-        assert!(!domains(found.result).unwrap()[0].is_dns_managed);
+        assert!(!list::<Domain>(found.result).unwrap()[0].is_dns_managed);
 
         let reply = legacy_reply(
             br#"{"status":"success","longmessage":null,"responsedata":{"dnsrecords":

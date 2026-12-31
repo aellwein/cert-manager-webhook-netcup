@@ -1,11 +1,11 @@
 //! A cert-manager webhook that solves ACME DNS01 challenges for domains hosted at netcup.
 
-mod netcup;
 mod solver;
 
 use std::{env, io, io::IsTerminal};
 
 use cert_manager_webhook::{BoxError, LogFormat, Serving, Webhook};
+use cert_manager_webhook_netcup::netcup;
 use kube::Client;
 use rustls::crypto::aws_lc_rs;
 use tracing::{Level, info};

@@ -1,4 +1,7 @@
-//! The session based CCP API, as far as TXT records need it.
+//! The session based CCP API: the DNS zones of domains and their records.
+
+#[cfg(test)]
+mod tests;
 
 use reqwest::Url;
 use serde::Serialize;
@@ -6,7 +9,7 @@ use serde_json::Value;
 
 use super::{
     NetcupError, excerpt, read_body,
-    wire::{self, Record},
+    wire::{self, DnsZone, Record},
 };
 
 /// The URL of the CCP API, which all calls go to.
@@ -41,6 +44,8 @@ struct SessionParams<'a> {
     domainname: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     dnsrecordset: Option<RecordSet<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dnszone: Option<&'a DnsZone>,
 }
 
 #[derive(Serialize)]
@@ -148,14 +153,40 @@ impl<'a> Session<'a> {
             clientrequestid: self.account.request_id,
             domainname: domain,
             dnsrecordset: None,
+            dnszone: None,
         }
+    }
+
+    /// Makes a call within the session.
+    async fn call(
+        &self,
+        action: &'static str,
+        param: SessionParams<'_>,
+    ) -> Result<Value, NetcupError> {
+        call(self.http, self.endpoint, action, param, &self.secrets()).await
+    }
+
+    /// The data of the zone of a domain.
+    pub async fn zone(&self, domain: &str) -> Result<DnsZone, NetcupError> {
+        let param = self.params(Some(domain));
+        let data = self.call("infoDnsZone", param).await?;
+        wire::zone(data).map_err(undecodable)
+    }
+
+    /// Changes the data of a zone, and returns it as it is then.
+    pub async fn update_zone(&self, domain: &str, zone: &DnsZone) -> Result<DnsZone, NetcupError> {
+        let param = SessionParams {
+            dnszone: Some(zone),
+            ..self.params(Some(domain))
+        };
+        let data = self.call("updateDnsZone", param).await?;
+        wire::zone(data).map_err(undecodable)
     }
 
     /// All records of a domain.
     pub async fn records(&self, domain: &str) -> Result<Vec<Record>, NetcupError> {
         let param = self.params(Some(domain));
-        let secrets = self.secrets();
-        match call(self.http, self.endpoint, "infoDnsRecords", param, &secrets).await {
+        match self.call("infoDnsRecords", param).await {
             Ok(data) => wire::records(data).map_err(undecodable),
             Err(NetcupError::Legacy {
                 code: NO_RECORDS, ..
@@ -164,31 +195,26 @@ impl<'a> Session<'a> {
         }
     }
 
-    /// Adds, changes or deletes `records`. Others of the domain stay as they are.
-    pub async fn update(&self, domain: &str, records: &[Record]) -> Result<(), NetcupError> {
+    /// Adds, changes or deletes `records`, and returns those of the domain as they are then.
+    /// Others of the domain stay as they are.
+    pub async fn update_records(
+        &self,
+        domain: &str,
+        records: &[Record],
+    ) -> Result<Vec<Record>, NetcupError> {
         let param = SessionParams {
             dnsrecordset: Some(RecordSet {
                 dnsrecords: records,
             }),
             ..self.params(Some(domain))
         };
-        let secrets = self.secrets();
-        call(
-            self.http,
-            self.endpoint,
-            "updateDnsRecords",
-            param,
-            &secrets,
-        )
-        .await?;
-        Ok(())
+        let data = self.call("updateDnsRecords", param).await?;
+        wire::records(data).map_err(undecodable)
     }
 
     /// Ends the session.
     pub async fn logout(self) -> Result<(), NetcupError> {
-        let secrets = self.secrets();
-        let param = self.params(None);
-        call(self.http, self.endpoint, "logout", param, &secrets).await?;
+        self.call("logout", self.params(None)).await?;
         Ok(())
     }
 }

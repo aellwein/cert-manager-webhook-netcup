@@ -17,8 +17,8 @@ The tests run against in-memory fakes of the netcup and Kubernetes APIs and need
 netcup account. The CI workflow in `.github/workflows/ci.yml` runs the three commands on every pull
 request. `.github/workflows/audit.yml` checks the dependencies for known vulnerabilities every week.
 
-The clients of the two netcup APIs are in `src/netcup/`, and what the solver does with them is in
-`src/solver/`. `cargo doc --document-private-items --open` shows their documentation.
+The clients of the two netcup APIs are in `src/netcup/`. They cover both APIs as a whole, use nothing of the
+webhook, and make up the library target of the package. What the solver does with them is in `src/solver/`. `cargo doc --document-private-items --open` shows their documentation.
 
 ## Integration test
 
