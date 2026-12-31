@@ -15,51 +15,74 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          go-version-file: "go.mod"
+          toolchain: stable
+          components: clippy, rustfmt
 
-      - name: Vet
-        run: go vet ./...
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Test
-        run: go test -v ./...
+        run: cargo test --locked
 
-      - name: Build
-        run: go build ./...
+      # The fuzz targets are a crate of their own, which nothing else builds.
+      - name: Check the fuzz targets
+        run: cargo check --locked --manifest-path fuzz/Cargo.toml
+
+  # The images of all platforms, as a release builds them, but nothing is pushed.
+  platform:
+    uses: ./.github/workflows/build_binaries.yml
+    with:
+      platform: all
+      image_tag: ci
 
   codecov:
     name: codecov
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          go-version-file: "go.mod"
+          toolchain: stable
+          components: llvm-tools-preview
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@2e53f2042a857e0917426871cbe3f2a9280eba17 # v2.91.14
+        with:
+          tool: cargo-llvm-cov
 
       - name: Generate coverage report
-        run: |
-          go test ./... -coverprofile=coverage.txt -covermode=atomic
+        run: cargo llvm-cov --locked --lcov --output-path lcov.info
 
       - name: Upload coverage report
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         with:
-          files: ./coverage.txt
+          files: ./lcov.info
           flags: unittests
           name: codecov
