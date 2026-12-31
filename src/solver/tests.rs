@@ -474,3 +474,44 @@ fn guesses_the_kind_of_a_key_from_its_length() {
     assert!(key_hint(&"k".repeat(50)).contains("looks like a legacy CCP API key"));
     assert!(key_hint("k").contains("remove both"));
 }
+
+#[tokio::test]
+async fn takes_the_longest_domain_that_the_account_has() {
+    let cluster = rest_secret(KEY).await;
+    let zone = |id, fqdn| Zone {
+        id,
+        fqdn,
+        managed: true,
+    };
+    let zones = [
+        zone(1, "example.co.uk"),
+        zone(2, "sub.example.co.uk"),
+        zone(3, "co.uk"),
+    ];
+    let netcup = FakeRest::start(KEY, &zones).await;
+    let solver = solver(&cluster, &netcup.endpoint());
+
+    for name in ["a.sub.example.co.uk", "a.example.co.uk"] {
+        let name = format!("_acme-challenge.{name}");
+        let challenge = request(&name, "v", json!({ "secretRef": SECRET }));
+        solver.present(&challenge).await.unwrap();
+    }
+
+    let record = |id| (id, "a".to_owned(), "v".to_owned());
+    assert_eq!(netcup.challenges(), [record(2), record(1)]);
+}
+
+#[tokio::test]
+async fn sends_what_the_go_client_sent() {
+    let cluster = legacy_secret(&PASSWORD).await;
+    let netcup = answering(ResponseTemplate::new(503)).await;
+    let solver = solver(&cluster, &netcup.uri());
+
+    solver.present(&challenge("v")).await.unwrap_err();
+
+    let login = &netcup.received_requests().await.unwrap()[0];
+    let agent = login.headers["user-agent"].to_str().unwrap();
+    assert!(agent.starts_with("cert-manager-webhook-netcup/"), "{agent}");
+    let call: Value = serde_json::from_slice(&login.body).unwrap();
+    assert_eq!(call["param"]["clientrequestid"], "");
+}

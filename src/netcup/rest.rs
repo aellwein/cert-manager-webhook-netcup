@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::{
-    NetcupError, read_body,
+    NetcupError, excerpt, read_body,
     wire::{self, Domain},
 };
 
@@ -66,7 +66,11 @@ impl<'a> Rest<'a> {
         let mut url = self.url(&["domain"])?;
         url.query_pairs_mut().append_pair("fqdn", fqdn);
         let (status, result) = self.send(Method::GET, url, None::<&()>).await?;
-        wire::domains(result).map_err(|source| NetcupError::Decode { status, source })
+        wire::domains(result).map_err(|source| NetcupError::Decode {
+            status,
+            body: String::new(),
+            source,
+        })
     }
 
     /// Adds a challenge record. netcup takes one that is there already.
@@ -138,6 +142,7 @@ impl<'a> Rest<'a> {
         }
         let envelope = wire::envelope(&body).map_err(|source| NetcupError::Decode {
             status: status_code,
+            body: excerpt(&body, &[self.key]),
             source,
         })?;
         if !envelope.success {

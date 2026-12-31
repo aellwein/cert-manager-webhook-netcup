@@ -152,6 +152,7 @@ impl NetcupSolver {
                     customer: *customer,
                     key,
                     password,
+                    request_id: "",
                 };
                 legacy::apply(
                     &self.http,

@@ -79,9 +79,29 @@ struct Login {
     apisessionid: String,
 }
 
+/// Removes the members that are `null`, at any depth. netcup's answers are read as the Go client
+/// read them, for which `null` is the same as absent.
+fn without_nulls(mut value: Value) -> Value {
+    match &mut value {
+        Value::Object(members) => {
+            members.retain(|_, member| !member.is_null());
+            for member in members.values_mut() {
+                *member = without_nulls(member.take());
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                *item = without_nulls(item.take());
+            }
+        }
+        _ => {}
+    }
+    value
+}
+
 /// The envelope of an answer of the REST API.
 pub fn envelope(body: &[u8]) -> Result<Envelope, serde_json::Error> {
-    serde_json::from_slice(body)
+    Envelope::deserialize(without_nulls(serde_json::from_slice(body)?))
 }
 
 /// The domains in the result of an envelope. There are none if it has no result.
@@ -91,7 +111,7 @@ pub fn domains(result: Value) -> Result<Vec<Domain>, serde_json::Error> {
 
 /// The envelope of an answer of the legacy API.
 pub fn legacy_reply(body: &[u8]) -> Result<LegacyReply, serde_json::Error> {
-    serde_json::from_slice(body)
+    LegacyReply::deserialize(without_nulls(serde_json::from_slice(body)?))
 }
 
 /// The session in the answer to a login.
@@ -141,6 +161,25 @@ mod tests {
 
         let data = json!({ "dnsrecords": [{ "id": "1", "type": "TXT", "deleterecord": false }] });
         assert_eq!(records(data).unwrap()[0].kind, "TXT");
+    }
+
+    #[test]
+    fn takes_null_for_absent() {
+        let found = envelope(
+            br#"{"success":true,"errors":null,"result":[{"id":1,"fqdn":"a.b","isDnsManaged":null}]}"#,
+        )
+        .unwrap();
+        assert!(!domains(found.result).unwrap()[0].is_dns_managed);
+
+        let reply = legacy_reply(
+            br#"{"status":"success","longmessage":null,"responsedata":{"dnsrecords":
+                [{"id":"1","priority":null}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(records(reply.data).unwrap()[0].priority, "");
+
+        let none = legacy_reply(br#"{"status":"success","responsedata":{"dnsrecords":null}}"#);
+        assert!(records(none.unwrap().data).unwrap().is_empty());
     }
 
     #[test]
