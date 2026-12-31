@@ -21,6 +21,10 @@ The webhook selects the API from the keys present:
 - If only one of `customer-number` and `api-password` is present, the webhook returns an error that
   names the missing key. It does not fall back to the REST API.
 
+Each challenge has a record of its own, so challenges for one name do not disturb each other. The legacy CCP
+API takes the last two labels of a name for the domain, so it does not work for domains such as
+`example.co.uk`.
+
 A domain is managed through one API only. To move a domain from the legacy API to the REST API, replace
 `api-key` with the REST API key and remove `customer-number` and `api-password`.
 

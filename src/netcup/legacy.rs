@@ -9,11 +9,13 @@ use super::{
     wire::{self, Record},
 };
 
+/// The URL of the CCP API, which all calls go to.
 pub const ENDPOINT: &str = "https://ccp.netcup.net/run/webservice/servers/endpoint.php?JSON";
 
 /// What the API answers to the records of a zone that has none.
 const NO_RECORDS: i64 = 5029;
 
+/// What every call sends: the name of the operation and its parameters.
 #[derive(Serialize)]
 struct Call<P> {
     action: &'static str,
@@ -27,6 +29,7 @@ struct LoginParams<'a> {
     apipassword: &'a str,
 }
 
+/// The parameters of the calls after the login.
 #[derive(Serialize)]
 struct SessionParams<'a> {
     customernumber: i64,
@@ -100,6 +103,7 @@ fn undecodable(source: serde_json::Error) -> NetcupError {
 }
 
 impl<'a> Session<'a> {
+    /// Logs in. The session is good for the calls of one change.
     pub async fn login(
         http: &'a reqwest::Client,
         endpoint: &'a Url,
@@ -153,6 +157,7 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
+    /// Ends the session.
     pub async fn logout(self) -> Result<(), NetcupError> {
         call(self.http, self.endpoint, "logout", self.params(None)).await?;
         Ok(())

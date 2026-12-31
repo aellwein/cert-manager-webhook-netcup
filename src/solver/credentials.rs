@@ -17,6 +17,7 @@ pub enum Credentials {
     },
 }
 
+/// Why a secret holds no credentials.
 #[derive(Debug, Error)]
 pub enum CredentialsError {
     #[error("it has no 'api-key'")]
@@ -54,6 +55,7 @@ pub fn key_hint(key: &str) -> &'static str {
 }
 
 impl Credentials {
+    /// The credentials in the keys `api-key`, `customer-number` and `api-password`.
     pub fn from_secret(data: &BTreeMap<String, ByteString>) -> Result<Self, CredentialsError> {
         let text = |name: &'static str| {
             data.get(name)

@@ -5,6 +5,7 @@ use cert_manager_webhook::Challenge;
 use super::{Change, StepError, credentials::key_hint, during};
 use crate::netcup::rest::Rest;
 
+/// The only names that the ACME endpoints can manage start with this.
 const PREFIX: &str = "_acme-challenge.";
 
 /// The name of a challenge record relative to its zone, as netcup wants it: without the prefix,
@@ -23,6 +24,7 @@ fn scope<'a>(fqdn: &'a str, zone: &str) -> Option<&'a str> {
         .filter(|scope| !scope.is_empty())
 }
 
+/// Looks up the domain of the challenge, and adds or removes its record there.
 pub(super) async fn apply(
     api: &Rest<'_>,
     key: &str,

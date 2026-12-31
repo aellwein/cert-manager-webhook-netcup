@@ -14,6 +14,7 @@ use self::wire::Message;
 /// How much of an answer is read.
 const BODY_LIMIT: usize = 1 << 20;
 
+/// How long a call may take.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Why a call of one of the APIs failed.
@@ -64,10 +65,12 @@ impl NetcupError {
         matches!(self, Self::Refused { errors, .. } if errors.iter().any(|error| error.code == code))
     }
 
+    /// Whether the REST API knows nothing of what was asked for.
     pub fn is_not_found(&self) -> bool {
         self.has_code("resourceDoesNotExist")
     }
 
+    /// Whether the REST API rejected the key.
     pub fn is_auth_error(&self) -> bool {
         self.has_code("authenticationError")
     }
