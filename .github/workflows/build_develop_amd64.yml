@@ -13,7 +13,6 @@ jobs:
     uses: ./.github/workflows/build_image_for_arch.yml
     secrets: inherit
     with:
-      branch: develop
       platform: linux/amd64
       image_tag: develop
       deploy_oci_chart: true

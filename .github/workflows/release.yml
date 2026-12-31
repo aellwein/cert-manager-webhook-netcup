@@ -30,7 +30,6 @@ jobs:
     uses: ./.github/workflows/build_image_for_arch.yml
     secrets: inherit
     with:
-      branch: main
       platform: all
       image_tag: ${{ needs.get_release_tag.outputs.tag_name }}
       chart_version: ${{ needs.get_release_tag.outputs.tag_name }}
