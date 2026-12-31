@@ -1,13 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - **Changed:** the webhook is rewritten in Rust, on top of the `cert-manager-webhook` library, and calls both
-  netcup APIs itself.
-- **Changed:** the images of all platforms are built from Rust and based on `distroless/cc`.
+  netcup APIs itself. The chart, the solver configuration and the images' platforms stay the same.
 - **Changed:** the names of the solver config fields are case-sensitive.
+- **Changed:** the images of all platforms are based on `distroless/cc`.
 - **Fixed:** with the legacy CCP API, each challenge has a TXT record of its own. Before, a second challenge for
   the same name overwrote the value of the first one, and cleaning up removed whichever was there.
+
+This release has not been tried against the real netcup APIs, only against stand-ins for them. If it does not
+work for you, go back to 1.1.8 and open an issue.
 
 ## 1.1.8
 
