@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Changed:** the webhook is rewritten in Rust, on top of the `cert-manager-webhook` library, and calls both
+  netcup APIs itself.
+- **Fixed:** with the legacy CCP API, each challenge has a TXT record of its own. Before, a second challenge for
+  the same name overwrote the value of the first one, and cleaning up removed whichever was there.
+
 ## 1.1.8
 
 ### Changed
