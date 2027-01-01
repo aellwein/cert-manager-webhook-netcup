@@ -111,8 +111,12 @@ impl NetcupError {
 }
 
 /// The HTTP client of both APIs.
+///
+/// It writes header names as `Authorization`, not `authorization`: over HTTP/1.1 the REST API
+/// ignores the lowercase form and answers that no token was passed.
 pub fn http_client() -> Result<reqwest::Client, reqwest::Error> {
     reqwest::Client::builder()
+        .http1_title_case_headers()
         .user_agent(USER_AGENT)
         .timeout(TIMEOUT)
         .build()

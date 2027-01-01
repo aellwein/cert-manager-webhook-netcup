@@ -1,6 +1,10 @@
 //! Every call against a server that expects its method, path and body.
 
-use std::slice;
+use std::{
+    io::{Read, Write},
+    net::TcpListener,
+    slice, thread,
+};
 
 use reqwest::Url;
 use serde_json::{Value, json};
@@ -8,7 +12,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate, matchers};
 
 use super::{Direction, DomainListOptions, ListOptions, Rest, acme_scope};
 use crate::netcup::{
-    NetcupError, test_client,
+    NetcupError, http_client, test_client,
     wire::{ChangeSet, RecordInput, RecordType},
 };
 
@@ -51,6 +55,48 @@ macro_rules! against {
         let request = server.received_requests().await.unwrap().remove(0);
         (answer, request)
     }};
+}
+
+/// netcup matches the name of this header by its case. The mock server cannot show that, so this
+/// reads the bytes from the socket.
+#[tokio::test]
+async fn writes_the_authorization_header_with_a_capital() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = Vec::new();
+        let mut buffer = [0; 1024];
+        while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+            let read = stream.read(&mut buffer).unwrap();
+            assert_ne!(read, 0, "the request ended early");
+            request.extend_from_slice(&buffer[..read]);
+        }
+        stream
+            .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+            .unwrap();
+        String::from_utf8(request).unwrap()
+    });
+    // Installs the crypto provider, which `http_client` needs as well.
+    test_client();
+    let http = http_client().unwrap();
+    let endpoint: Url = format!("http://{address}").parse().unwrap();
+
+    let _ = Rest::new(&http, &endpoint, KEY)
+        .resolve_domain("_acme-challenge.example.com.")
+        .await;
+
+    let request = server.join().unwrap();
+    assert!(
+        request.contains(&format!("\r\nAuthorization: Bearer {KEY}\r\n")),
+        "the header is missing or lowercase"
+    );
+    for line in request.lines().skip(1).take_while(|line| !line.is_empty()) {
+        assert!(
+            line.starts_with(|c: char| c.is_ascii_uppercase()),
+            "a header name is lowercase"
+        );
+    }
 }
 
 #[tokio::test]
