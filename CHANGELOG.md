@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fixed:** the REST API did not work at all: netcup ignores the `authorization` header in lowercase, which the
+  webhook sent, and answered `Authentication token was not passed`.
 - **Fixed:** when the REST API rejects the key, the error no longer says to remove `customer-number` and
   `api-password`, which the secret does not have then.
 
