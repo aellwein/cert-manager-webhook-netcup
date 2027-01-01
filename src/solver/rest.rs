@@ -2,7 +2,7 @@
 
 use cert_manager_webhook::Challenge;
 
-use super::{Change, StepError, credentials::key_hint, during};
+use super::{Change, StepError, credentials::rejected_key_hint, during};
 use crate::netcup::rest::{CHALLENGE_PREFIX, Rest, acme_scope};
 
 /// Looks up the domain of the challenge, and adds or removes its record there.
@@ -20,7 +20,7 @@ pub(super) async fn apply(
         Ok(domain) => domain,
         Err(source) if source.is_auth_error() => {
             return Err(StepError::Key {
-                hint: key_hint(key),
+                hint: rejected_key_hint(key),
                 source,
             });
         }

@@ -38,9 +38,10 @@ pub enum CredentialsError {
     CustomerNumber,
 }
 
-/// Guesses from its length which kind a key is, for messages only. netcup does not document the
-/// lengths, so they never decide which API is used.
-pub fn key_hint(key: &str) -> &'static str {
+/// What to do about a secret with half a set of legacy credentials. It guesses from its length
+/// which kind the key is, for the message only: netcup does not document the lengths, so they
+/// never decide which API is used.
+pub fn half_set_hint(key: &str) -> &'static str {
     match key.len() {
         64 => {
             "The key is 64 characters, which looks like a REST API key: remove 'customer-number' \
@@ -51,6 +52,20 @@ pub fn key_hint(key: &str) -> &'static str {
              to the secret."
         }
         _ => "Add the missing key to use the legacy CCP API, or remove both to use the REST API.",
+    }
+}
+
+/// What to do about a key that the REST API rejected. The secret has no legacy credentials then.
+pub fn rejected_key_hint(key: &str) -> &'static str {
+    match key.len() {
+        50 => {
+            "The key is 50 characters, which looks like a legacy CCP API key: add \
+             'customer-number' and 'api-password' to the secret to use the legacy CCP API."
+        }
+        _ => {
+            "Check in the netcup control panel that it is a current REST API key of the account \
+             that holds the domain."
+        }
     }
 }
 
@@ -68,7 +83,7 @@ impl Credentials {
         let half = |has, lacks, key: &str| CredentialsError::Half {
             has,
             lacks,
-            hint: key_hint(key),
+            hint: half_set_hint(key),
         };
         match (text("customer-number")?, text("api-password")?) {
             (None, None) => Ok(Self::Rest { key }),
