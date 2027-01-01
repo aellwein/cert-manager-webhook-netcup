@@ -20,12 +20,10 @@ annotations:
   artifacthub.io/containsSecurityUpdates: "false"
   # kinds: added, changed, deprecated, removed, fixed, security.
   artifacthub.io/changes: |
-    - kind: changed
-      description: "the webhook is rewritten in Rust; chart, solver configuration and platforms stay the same"
-    - kind: changed
-      description: "names of the solver config fields are case-sensitive"
     - kind: fixed
-      description: "with the legacy CCP API, a second challenge for one name no longer overwrites the first"
+      description: "the REST API works: header names are sent capitalized, as netcup expects"
+    - kind: fixed
+      description: "the message for a rejected API key no longer asks to remove keys that are not there"
   artifacthub.io/signKey: |
     fingerprint: "FA1F0CE58313D2638809BD05D51650A7D1BE5944"
     url: https://gist.githubusercontent.com/aellwein/112e7c157c4f60165b62602b2b62c2d7/raw/491cc2925f43ddb015d63c95f5ea2bca1f281c8c/pubkey.asc

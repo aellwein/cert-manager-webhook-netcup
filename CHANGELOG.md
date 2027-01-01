@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1
 
 - **Fixed:** the REST API did not work at all: netcup ignores the `authorization` header in lowercase, which the
   webhook sent, and answered `Authentication token was not passed`.
