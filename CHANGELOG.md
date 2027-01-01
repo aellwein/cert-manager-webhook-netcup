@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed:** when the REST API rejects the key, the error no longer says to remove `customer-number` and
+  `api-password`, which the secret does not have then.
+
 ## 1.2.0
 
 - **Changed:** the webhook is rewritten in Rust, on top of the `cert-manager-webhook` library, and calls both

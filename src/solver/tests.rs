@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate, matchers};
 
 use self::fake::{CUSTOMER, FakeCcp, FakeRest, PASSWORD, Zone, random_password};
-use super::credentials::key_hint;
+use super::credentials::{half_set_hint, rejected_key_hint};
 use super::*;
 
 const SECRET: &str = "netcup-fake-secret";
@@ -470,9 +470,18 @@ async fn keeps_the_change_if_the_logout_fails() {
 
 #[test]
 fn guesses_the_kind_of_a_key_from_its_length() {
-    assert!(key_hint(&"k".repeat(64)).contains("looks like a REST API key"));
-    assert!(key_hint(&"k".repeat(50)).contains("looks like a legacy CCP API key"));
-    assert!(key_hint("k").contains("remove both"));
+    assert!(half_set_hint(&"k".repeat(64)).contains("looks like a REST API key"));
+    assert!(half_set_hint(&"k".repeat(50)).contains("looks like a legacy CCP API key"));
+    assert!(half_set_hint("k").contains("remove both"));
+}
+
+#[test]
+fn does_not_ask_to_remove_keys_after_a_rejection() {
+    assert!(rejected_key_hint(&"k".repeat(50)).contains("looks like a legacy CCP API key"));
+    for length in [1, 50, 64] {
+        let hint = rejected_key_hint(&"k".repeat(length));
+        assert!(!hint.contains("remove"), "{hint}");
+    }
 }
 
 #[tokio::test]
