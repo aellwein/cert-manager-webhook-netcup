@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.3
+
+- **Fixed:** namespaces of a cluster with this webhook can be deleted again. The webhook did not answer `/apis`,
+  so the API server took its group for stale (`NamespaceDeletionDiscoveryFailure`). Update of
+  `cert-manager-webhook` to 0.1.1.
+
 ## 1.2.2
 
 - **Changed:** the images for amd64, arm64, arm/v7 and ppc64le are based on `distroless/static`, as their binaries
