@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2
+
+- **Changed:** the images for amd64, arm64, arm/v7 and ppc64le are based on `distroless/static`, as their binaries
+  are static. They no longer carry libraries that the webhook never used, which security scans reported.
+
 ## 1.2.1
 
 - **Fixed:** the REST API did not work at all: netcup ignores the `authorization` header in lowercase, which the
