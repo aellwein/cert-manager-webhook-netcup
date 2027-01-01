@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4
+
+- **Fixed:** the API server no longer logs an error for the group of the webhook. The webhook answers
+  `/openapi/v2`, and puts every authenticated user into `system:authenticated`. Update of `cert-manager-webhook`
+  to 0.1.2.
+
 ## 1.2.3
 
 - **Fixed:** namespaces of a cluster with this webhook can be deleted again. The webhook did not answer `/apis`,

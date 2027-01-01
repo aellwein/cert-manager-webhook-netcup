@@ -254,9 +254,9 @@ dependencies = [
 
 [[package]]
 name = "cert-manager-webhook"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec0cf2c3bea6c208dd5d03cab2622efe747822579c1b88bde032a296db4194cd"
+checksum = "4572534e861ca3b2e693931aa3e20da5643cbeede74986e92e283357559a7c2e"
 dependencies = [
  "futures-util",
  "http-body-util",
@@ -281,7 +281,7 @@ dependencies = [
 
 [[package]]
 name = "cert-manager-webhook-netcup"
-version = "1.2.3"
+version = "1.2.4"
 dependencies = [
  "cert-manager-webhook",
  "k8s-openapi",
